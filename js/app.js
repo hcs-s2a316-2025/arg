@@ -258,12 +258,29 @@ clearBtn.addEventListener('click', () => {
   history = [];
   save();
   render();
-  add('bot', 'Test');
+  addGreeting();
 });
 
 // ===== 起動 =====
-if (history.length === 0) {
-  history.push({ from: 'bot', text: 'Test', ts: Date.now() });
+// 最初のあいさつ。ここを変えれば、開き直したときに新しい文に入れ替わる
+const GREETING = 'Test';
+// 以前のバージョンで保存されたあいさつ(目印がないので文で見分ける)
+const OLD_GREETINGS = ['こんにちは!なんでも話しかけてね', 'Test'];
+
+function addGreeting() {
+  history.push({ from: 'bot', text: GREETING, ts: Date.now(), greeting: true });
   save();
+  render();
 }
-render();
+
+const first = history[0];
+if (!first) {
+  addGreeting();
+} else {
+  if (first.from === 'bot' && !first.greeting && OLD_GREETINGS.includes(first.text)) {
+    first.greeting = true;
+  }
+  if (first.greeting && first.text !== GREETING) first.text = GREETING;
+  save();
+  render();
+}
