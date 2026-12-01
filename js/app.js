@@ -1,8 +1,16 @@
 'use strict';
 
 // ===== Service Worker 登録 =====
+// 自分のPC(localhost)で作業中は使わない → 保存したらすぐ反映される
+const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(console.error);
+  if (isLocal) {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => regs.forEach((r) => r.unregister()));
+  } else {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .catch(console.error);
+  }
 }
 
 // ===== オンライン/オフライン表示 =====

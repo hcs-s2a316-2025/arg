@@ -1,5 +1,7 @@
-// ファイルを変えたら VERSION を変える(古いキャッシュが消える)
-const VERSION = 'v3';
+// ネット優先: つながっていれば毎回新しいファイルを取りに行く。
+// オフラインのときだけ、保存しておいたファイルを使う。
+// (VERSION はふだん変えなくてよい。保存するファイルの一覧 FILES を変えたときだけ上げる)
+const VERSION = 'v4';
 const CACHE = `app-${VERSION}`;
 const FILES = [
   './', './index.html', './offline.html',
@@ -22,14 +24,22 @@ self.addEventListener('activate', (e) => {
   self.clients.claim();
 });
 
-// キャッシュ優先、なければネット、だめなら offline.html
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  if (new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    caches.match(e.request).then((hit) =>
-      hit || fetch(e.request).catch(() =>
-        e.request.mode === 'navigate' ? caches.match('./offline.html') : undefined
+    fetch(e.request, { cache: 'no-cache' })
+      .then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
+        return res;
+      })
+      .catch(() =>
+        caches.match(e.request).then((hit) =>
+          hit || (e.request.mode === 'navigate' ? caches.match('./offline.html') : undefined)
+        )
       )
-    )
   );
 });
