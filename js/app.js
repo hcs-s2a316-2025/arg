@@ -250,12 +250,12 @@ clearBtn.addEventListener('click', () => {
   history = [];
   save();
   render();
-  add('bot', 'こんにちは!なんでも話しかけてね');
+  add('bot', 'Test');
 });
 
 // ===== 起動 =====
 if (history.length === 0) {
-  history.push({ from: 'bot', text: 'こんにちは!なんでも話しかけてね', ts: Date.now() });
+  history.push({ from: 'bot', text: 'Test', ts: Date.now() });
   save();
 }
 render();
