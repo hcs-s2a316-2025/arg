@@ -168,10 +168,20 @@ function has(text, words) {
   return words.some((w) => text.includes(w));
 }
 
+// ローマ字の書き方のちがいをそろえる（sh/sy→s、tsu→tu、nn→n）
+// 例：toshoshitsu / tosyositu → tosositu、haninntaiho → hanintaiho
+function looseRomaji(text) {
+  return text
+    .replace(/sh|sy/g, "s")
+    .replace(/tsu/g, "tu")
+    .replace(/n+/g, "n");
+}
+
 function makeReply(rawText) {
   const t = normalizeText(rawText);
-  const isQ2 = has(t, ["hannintaiho", "はんにんたいほ", "犯人逮捕"]);
-  const isEx = has(t, ["shinsou", "sinsou", "しんそう", "真相"]);
+  const r = looseRomaji(t);
+  const isQ2 = has(t, ["はんにんたいほ", "犯人逮捕"]) || r.includes("hanintaiho");
+  const isEx = has(t, ["しんそう", "真相"]) || r.includes("sinso");
 
   // 1. 120%コマンド（HANNIN TAIHO SHINSOU）
   if (isQ2 && isEx) {
@@ -218,7 +228,7 @@ function makeReply(rawText) {
   }
 
   // 4. 謎1（としょしつ / 図書室）
-  if (has(t, ["としょしつ", "図書室", "toshoshitsu", "tosyoshitsu", "toshositu", "tosyositu"])) {
+  if (has(t, ["としょしつ", "図書室"]) || r.includes("tosositu")) {
     progress.q1 = true;
     return `【認証成功：謎1クリア】
 よく解読した！座標が示していたのは「図書室」だ。
