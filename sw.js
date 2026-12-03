@@ -4,7 +4,7 @@ const VERSION = 'v2';
 const CACHE = `oc-arg-${VERSION}`;
 const FILES = [
   './', './index.html', './offline.html',
-  './css/style.css', './js/me.js',
+  './css/style.css', './js/chat.js',
   './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];

@@ -1,0 +1,270 @@
+// PWA: Service Worker を登録する（オフラインでも開けるようにする）
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(console.error);
+  });
+}
+
+// ==========================================
+// 設定・テキストデータ（本番前に変更する）
+// ==========================================
+const GOAL_ROOM_NAME = "【PC室】"; // ★当日のゴール部屋名に書き換えてください
+const GOAL_DEVICE_NAME = "【HCS管理端末（PC）】"; // ★当日の機材名に書き換えてください
+
+// ★謎の答え（まだ仮）。決まったらここだけ書き換える
+// ・ひらがな/カタカナ、全角/半角、大文字/小文字、スペース、ローマ字の書き方（shi/si など）のちがいは気にしなくてよい
+// ・1つの答えに、書き方を何通りでも並べられる
+const ANSWER_ID = ["TOSHOSHITSU", "としょしつ", "図書室"]; // 謎1の答え＝ID（仮）
+const ANSWER_PASSWORD = ["HANNIN TAIHO", "はんにんたいほ", "犯人逮捕"]; // 謎2の答え＝パスワード（仮）
+const ANSWER_EX = ["SHINSOU", "しんそう", "真相"]; // 謎EX（120%用）の答え（仮）
+
+// チャットに表示する答え（ゴールで入力してもらう形）
+const SHOW_ID = "TOSHOSHITSU"; // 仮
+const SHOW_PASSWORD = "HANNIN TAIHO"; // 仮
+const SHOW_EX = "SHINSOU"; // 仮
+
+const CLIENT_NAME = "Unknown";
+
+const FIRST_MESSAGE = `……突然すまない。君に頼みたいことがある。
+
+実は先日、私の仲間が消息不明になってしまった。
+最後の連絡では "IDを見つけた" とだけ言っていた。
+
+仲間の代わりに、その "ID" を探してほしい。
+
+手がかりは、11:00から始まる体験授業の教室に残されているはず。
+授業の邪魔にならないように探し出してほしい。
+
+※今はまだ解かなくていい。解読は昼休みにゆっくりやってくれ。`;
+
+// ==========================================
+// チャット状態管理
+// ==========================================
+const STORAGE_KEY = "oc_arg_chat_history_v3";   // 話の筋を変えたので、前の会話は使わない
+const PROGRESS_KEY = "oc_arg_progress_v2";
+
+let chatHistory = [];
+// どこまで解いたか（開き直しても残る）
+let progress = { q1: false, q2: false, ex: false };
+
+function loadChat() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    chatHistory = Array.isArray(saved) ? saved : [];
+  } catch (e) {
+    chatHistory = [];
+  }
+  try {
+    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY));
+    if (p) progress = { q1: !!p.q1, q2: !!p.q2, ex: !!p.ex };
+  } catch (e) { /* 読めなければ最初から */ }
+
+  if (chatHistory.length === 0) {
+    addMessage("client", FIRST_MESSAGE);   // 最初の1通（時刻は開いたときの時刻）
+  }
+  updatePhase();
+  renderChat();
+}
+
+function saveChat() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(chatHistory));
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress));
+  } catch (e) { /* 保存できなくても動く */ }
+}
+
+function resetChat() {
+  if (confirm("会話履歴を初期状態に戻しますか？")) {
+    chatHistory = [];
+    progress = { q1: false, q2: false, ex: false };
+    addMessage("client", FIRST_MESSAGE);
+    updatePhase();
+    renderChat();
+  }
+}
+
+function getCurrentTimeStr() {
+  const now = new Date();
+  return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+}
+
+function addMessage(sender, text) {
+  const name = sender === "client" ? CLIENT_NAME : "";
+  chatHistory.push({ sender, name, text, time: getCurrentTimeStr() });
+  saveChat();
+}
+
+// 進み具合から Phase の表示を決める（開き直しても同じ表示になる）
+function updatePhase() {
+  let label = "Phase 1: ID捜索中";
+  if (progress.q1 && progress.q2 && progress.ex) label = "Phase 3: ログイン待機（120%）";
+  else if (progress.q1 && progress.q2) label = "Phase 3: ログイン待機（100%）";
+  else if (progress.q1) label = "Phase 2: パスワード捜索中";
+  document.getElementById("mission-phase").textContent = label;
+}
+
+// ==========================================
+// 表示（文字は textContent で入れる → HTMLとして解釈されない）
+// ==========================================
+function makeEl(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function makeMessageEl(msg) {
+  // 見た目は css/style.css の .msg--user / .msg--client で決まる
+  const wrapper = makeEl("div", `msg msg--${msg.sender}`);
+  if (msg.sender !== "user") {
+    wrapper.append(makeEl("span", "msg-name", msg.name));
+  }
+  wrapper.append(
+    makeEl("div", "msg-bubble", msg.text),
+    makeEl("span", "msg-time", msg.time)
+  );
+  return wrapper;
+}
+
+function renderChat() {
+  const container = document.getElementById("chat-messages");
+  container.textContent = "";
+  chatHistory.forEach((msg) => container.appendChild(makeMessageEl(msg)));
+  container.scrollTop = container.scrollHeight;
+}
+
+// 新しい1通だけを、アニメーションつきで足す
+function appendMessage(sender, text) {
+  addMessage(sender, text);
+  const container = document.getElementById("chat-messages");
+  const el = makeMessageEl(chatHistory[chatHistory.length - 1]);
+  el.classList.add("msg-animate");
+  container.appendChild(el);
+  container.scrollTop = container.scrollHeight;
+}
+
+// ==========================================
+// キーワード正誤判定ロジック（昼休み謎1・謎2・EX）
+// ==========================================
+// 全角→半角、英字→小文字、カタカナ→ひらがな、スペースを消す
+function normalizeText(text) {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/\s+/g, "")
+    .replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+
+function has(text, words) {
+  return words.some((w) => text.includes(w));
+}
+
+// ローマ字の書き方のちがいをそろえる（sh/sy→s、tsu→tu、nn→n）
+// 例：toshoshitsu / tosyositu → tosositu、haninntaiho → hanintaiho
+function looseRomaji(text) {
+  return text
+    .replace(/sh|sy/g, "s")
+    .replace(/tsu/g, "tu")
+    .replace(/n+/g, "n");
+}
+
+// 送られた文に、答えのどれかが入っているか
+function matches(t, answers) {
+  const r = looseRomaji(t);
+  return answers.some((a) => {
+    const n = normalizeText(a);
+    return t.includes(n) || r.includes(looseRomaji(n));
+  });
+}
+
+function makeReply(rawText) {
+  const t = normalizeText(rawText);
+  const isQ2 = matches(t, ANSWER_PASSWORD);
+  const isEx = matches(t, ANSWER_EX);
+
+  // 1. パスワード＋謎EX（120%）
+  if (isQ2 && isEx) {
+    progress.q2 = true;
+    progress.ex = true;
+    // IDがまだなら、IDは教えない
+    const idText = progress.q1 ? `ID「${SHOW_ID}」と、` : "IDと、";
+    let text = `【特殊キーワード検知：120%ルート確定】
+……驚いた。隠された裏の暗号（${SHOW_EX}）まで解き明かしたのか。
+
+14:00になったら ${GOAL_ROOM_NAME} へ向かってくれ。
+${GOAL_DEVICE_NAME} で、${idText}パスワードの後ろに「${SHOW_EX}」を続けて入力すれば、すべての真相が分かるはずだ。`;
+    if (!progress.q1) {
+      text += `
+
+……ただ、IDがまだ分かっていない。教室の手がかりも解いてくれ。`;
+    }
+    return text;
+  }
+
+  // 2. 謎2（パスワード）
+  if (isQ2) {
+    progress.q2 = true;
+    let text = `【パスワード取得：100%クリア条件達成】
+見事だ！ パスワード「${SHOW_PASSWORD}」を手に入れた。
+${progress.q1 ? "これでIDとパスワードがそろった。" : "あとはIDだ。教室の手がかりも解いてくれ。"}
+
+ただし、ログインできるのは 14:00 からだ。
+それまでは午後のプログラムに参加して待っていてくれ。
+
+14:00になったら ${GOAL_ROOM_NAME} へ向かい、${GOAL_DEVICE_NAME} でログインしてくれ。（※新たな謎解きはない。安心して向かってくれ）`;
+    if (progress.ex) {
+      text += `
+
+……待て。君は裏の暗号（${SHOW_EX}）も解いていたな。ゴールでは、パスワードの後ろに続けて入力してみてくれ。`;
+    }
+    return text;
+  }
+
+  // 3. 謎EXだけ
+  if (isEx) {
+    progress.ex = true;
+    if (progress.q2) {
+      return `【隠しキーワード検知：${SHOW_EX}】
+それは裏の暗号の答えだな！
+ゴールで、パスワード「${SHOW_PASSWORD}」の後ろに続けて「${SHOW_EX}」と入力すると、120%クリア（真相エンド）になるはずだ。`;
+    }
+    // パスワードがまだなら、パスワードは教えない
+    return `【隠しキーワード検知：${SHOW_EX}】
+それは裏の暗号の答えだな！ よく見つけた。
+この言葉を覚えておいてくれ。パスワードが分かったら、その後ろに続けて使うことになる。`;
+  }
+
+  // 4. 謎1（ID）
+  if (matches(t, ANSWER_ID)) {
+    progress.q1 = true;
+    return `【ID取得：謎1クリア】
+よく解読してくれた！ 仲間が見つけたIDは「${SHOW_ID}」だ。
+
+次はパスワードだ。昼休みのうちに、残りの手がかりを探してくれ。
+パスワードが分かったら、このチャットに送ってほしい。`;
+  }
+
+  // 5. 不正解時の応答（解き方は出さない）
+  return `【エラー】「${rawText}」は、IDでもパスワードでもないようだ。`;
+}
+
+function handleChatSubmit(e) {
+  e.preventDefault();
+  const inputEl = document.getElementById("chat-input");
+  const rawText = inputEl.value.trim();
+  if (!rawText) return;
+  inputEl.value = "";
+
+  appendMessage("user", rawText);
+
+  setTimeout(() => {
+    const replyText = makeReply(rawText);
+    appendMessage("client", replyText);
+    updatePhase();
+  }, 350);
+}
+
+// 初期化実行
+window.addEventListener("DOMContentLoaded", () => {
+  loadChat();
+});

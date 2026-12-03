@@ -16,20 +16,11 @@
 </head>
 <body>
 
-  <!-- 上部バー（切替ボタンは運営・テスト用。URLに ?staff をつけたときだけ出る） -->
+  <!-- 上部バー -->
   <header class="topbar">
-    <button id="menu-btn" class="menu-btn" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="menu">
-      <span></span><span></span><span></span>
-    </button>
-
     <div class="topbar-title">
       <span class="live-dot"></span>
       <span class="mono">OC-ARG // SECURE NETWORK</span>
-    </div>
-
-    <div id="mode-bar" class="mode-bar hidden">
-      <button id="tab-chat" class="tab tab-chat is-active" onclick="switchMode('chat')">スマホ通信画面</button>
-      <button id="tab-hcs" class="tab tab-hcs" onclick="switchMode('hcs')">ゴールPC（HCS）</button>
     </div>
   </header>
 
@@ -48,7 +39,7 @@
 
     <!-- チャットログ表示エリア -->
     <div id="chat-messages" class="chat-messages">
-      <!-- me.js でメッセージが挿入されます -->
+      <!-- chat.js でメッセージが挿入されます -->
     </div>
 
     <!-- 入力フォーム -->
@@ -58,135 +49,6 @@
     </form>
   </main>
 
-  <!-- =========================================================
-       1-b. ヒント画面（ハンバーガーメニューから開く）
-  ========================================================== -->
-  <main id="view-hint" class="chat hidden">
-    <div class="status-bar">
-      <div class="status-left">
-        <span class="phase">💡 ヒント</span>
-      </div>
-      <button class="reset-link" type="button" onclick="showPage('chat')">チャットにもどる</button>
-    </div>
-
-    <div class="hint-scroll">
-      <!-- me.js で、進み具合に合わせたヒントのカードが入ります -->
-      <div id="hint-list" class="hint-list"></div>
-
-      <section class="manual-card">
-        <h2 class="manual-title">捜査マニュアル</h2>
-        <p><strong>【体験授業】</strong> 教室内の「ブログ風掲示物」と「調査メモ」を撮影する（まだ解かなくてOK）。</p>
-        <p><strong>【謎1】</strong> 2つの資料を組み合わせて場所を特定し、その場所の名前をチャットに送信する。</p>
-        <p><strong>【謎2】</strong> 特定した場所にある写真の暗号を解き、最終コマンドをチャットに送信する。</p>
-        <p><strong>【困ったら】</strong> このヒント画面を見るか、チャットに「ヒント」と送信する。</p>
-      </section>
-    </div>
-  </main>
-
-  <!-- =========================================================
-       2. ゴール地点PC用：HCS管理サイト画面 (?mode=hcs)
-  ========================================================== -->
-  <main id="view-hcs" class="hcs hidden">
-    <div id="hcs-card" class="hcs-card is-locked">
-
-      <!-- HCSヘッダー -->
-      <div class="hcs-head">
-        <div>
-          <div class="hcs-sub mono">HIGH-SCHOOL CYBER SECURITY SYSTEM</div>
-          <h1 class="hcs-title">HCS 統合管理コンソール</h1>
-        </div>
-        <span id="hcs-status-badge" class="status-badge is-locked mono">STATUS: LOCKED</span>
-      </div>
-
-      <!-- 初期ロック画面（コマンド入力前） -->
-      <div id="hcs-login-panel" class="hcs-panel">
-        <div class="warning">
-          <p class="warning-title"><span>⚠</span> 警告：外部からの不正アクセスを検知しました</p>
-          <p class="warning-text">
-            現在、学内サーバーの管理者権限がロックされています。不正通信を遮断し犯人を追跡するには、昼休みに解読した<strong>「最終解除コマンド」</strong>を入力して実行してください。
-          </p>
-        </div>
-
-        <form class="hcs-form" onsubmit="handleHcsSubmit(event)">
-          <div>
-            <label for="hcs-command-input" class="hcs-label mono">ENTER OVERRIDE COMMAND (半角英字)</label>
-            <input id="hcs-command-input" class="mono" type="text" autocomplete="off" placeholder="例：XXXXXXX XXXXX" />
-          </div>
-
-          <p id="hcs-error-msg" class="hcs-error hidden">
-            ❌ エラー：コマンドが一致しません。入力内容（スペースや綴り）を確認してください。
-          </p>
-
-          <button type="submit" class="hcs-submit">コマンドを実行してシステムを解放する</button>
-        </form>
-      </div>
-
-      <!-- 100%クリア演出画面 -->
-      <div id="hcs-clear-100" class="hcs-panel clear clear-100 hidden">
-        <div class="pill mono">SYSTEM UNLOCKED // 100% CLEAR</div>
-        <h2>MISSION COMPLETE!</h2>
-        <p class="lead">
-          サイバー犯罪者の不正アクセスを遮断し、発信源の特定に成功しました。<br>
-          あなたの活躍により、学校のネットワークは守られました！
-        </p>
-
-        <div class="box">
-          <p class="box-title">🎉 クリアおめでとうございます！</p>
-          <p class="box-text">この画面を近くのスタッフに見せて、<br><strong>「クリア証明書」</strong>を受け取ってください。</p>
-        </div>
-
-        <div class="clear-foot">
-          <span>RANK: AGENT (100%)</span>
-          <button class="reset-console mono" onclick="resetHcs()">RESET CONSOLE</button>
-        </div>
-      </div>
-
-      <!-- 120%クリア演出画面（真相エンド） -->
-      <div id="hcs-clear-120" class="hcs-panel clear clear-120 hidden">
-        <div class="pill mono">TRUE ENDING // 120% COMPLETE</div>
-        <h2>HIDDEN TRUTH UNLOCKED</h2>
-        <p class="lead">……素晴らしい。君は犯人が仕掛けた二重の暗号さえも見破り、すべての真相に辿り着いた。</p>
-
-        <div class="secret">
-          <div class="secret-title mono">【機密ファイル：事件の真相】</div>
-          <p>
-            今回の「サイバー犯罪者」の正体は外部のハッカーではなく、次世代のホワイトハッカー候補生を発掘するために学園のセキュリティAIが生成した<strong>「模擬防衛プログラム」</strong>だった。君の観察眼と解析力は本物だ！
-          </p>
-        </div>
-
-        <div class="box">
-          <p class="box-title">🏆 120%完全クリア達成！</p>
-          <p class="box-text">この画面を近くのスタッフに見せて、<br><strong>「120%クリア限定証明書」</strong>を受け取ってください！</p>
-        </div>
-
-        <div class="clear-foot">
-          <span>RANK: MASTER HACKER (120%)</span>
-          <button class="reset-console mono" onclick="resetHcs()">RESET CONSOLE</button>
-        </div>
-      </div>
-
-    </div>
-  </main>
-
-  <!-- ハンバーガーメニュー -->
-  <div id="menu-backdrop" class="menu-backdrop hidden" onclick="closeMenu()"></div>
-  <nav id="menu" class="menu hidden" aria-label="メニュー">
-    <button id="menu-item-chat" class="menu-item is-active" type="button" onclick="showPage('chat')">💬 チャット</button>
-    <button id="menu-item-hint" class="menu-item" type="button" onclick="showPage('hint')">💡 ヒント</button>
-  </nav>
-
-  <!-- 「ヒント」と送信したときのモーダル -->
-  <div id="hint-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="hint-modal-title">
-    <div class="modal-card">
-      <h2 id="hint-modal-title" class="modal-title">💡 ヒント</h2>
-      <p id="hint-modal-body" class="modal-body"></p>
-      <div class="modal-actions">
-        <button type="button" class="modal-sub" onclick="openHintPageFromModal()">ヒント一覧を見る</button>
-        <button id="hint-modal-close" type="button" class="modal-main" onclick="closeHintModal()">閉じる</button>
-      </div>
-    </div>
-  </div>
-
-  <script src="js/me.js"></script>
+  <script src="js/chat.js"></script>
 </body>
 </html>
