@@ -217,30 +217,6 @@ button { font: inherit; cursor: pointer; }
 .msg-animate { animation: fadeIn 0.25s ease-out forwards; }
 
 /* 捜査マニュアル */
-.manual {
-  padding: 6px 16px;
-  background: rgba(2, 6, 23, 0.9);
-  border-top: 1px solid var(--slate-800);
-  font-size: 12px;
-  color: var(--slate-400);
-}
-.manual summary {
-  padding: 4px 0;
-  font-weight: 500;
-  cursor: pointer;
-  user-select: none;
-}
-.manual summary:hover { color: var(--cyan-text); }
-.manual-body {
-  margin-top: 4px;
-  padding: 8px 0;
-  border-top: 1px solid rgba(30, 41, 59, 0.8);
-  font-size: 11px;
-  color: var(--slate-300);
-}
-.manual-body p { margin: 0 0 6px; }
-.manual-body p:last-child { margin-bottom: 0; }
-.manual-body strong { color: var(--cyan-text); }
 
 /* 入力フォーム */
 .chat-form {
@@ -471,12 +447,6 @@ button { font: inherit; cursor: pointer; }
 /* =========================================================
    見た目の調整（スマホ）
 ========================================================= */
-/* 捜査マニュアルを開いても、チャット欄が潰れないようにする */
-.manual-body {
-  max-height: 26dvh;
-  overflow-y: auto;
-}
-
 /* 状態バー：Phaseの文が長いときは折り返し、「履歴リセット」と重ならないようにする */
 .status-bar { gap: 12px; }
 .status-left { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
@@ -493,3 +463,124 @@ button { font: inherit; cursor: pointer; }
   .mode-bar { width: 100%; }
   .tab { flex: 1; padding: 6px 8px; font-size: 12px; white-space: nowrap; }
 }
+
+/* =========================================================
+   ハンバーガーメニュー／ヒント画面／ヒントのモーダル
+========================================================= */
+.topbar { gap: 8px; }
+.topbar-title { flex: 1; min-width: 0; }
+
+.menu-btn {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 40px;
+  height: 40px;
+  padding: 0 9px;
+  border: 1px solid var(--slate-700);
+  border-radius: 8px;
+  background: var(--slate-900);
+}
+.menu-btn span { display: block; height: 2px; border-radius: 1px; background: var(--slate-200); }
+.menu-btn:hover, .menu-btn[aria-expanded="true"] { border-color: var(--cyan-hover); }
+
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(2, 6, 23, 0.6);
+}
+.menu {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 100;
+  width: min(75vw, 280px);
+  padding: calc(16px + env(safe-area-inset-top)) 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--slate-950);
+  border-right: 1px solid var(--slate-700);
+  box-shadow: 12px 0 32px rgba(0, 0, 0, 0.6);
+}
+.menu-item {
+  padding: 14px 16px;
+  border: 1px solid var(--slate-800);
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  color: var(--slate-300);
+  background: var(--slate-900);
+}
+.menu-item:hover { color: #fff; border-color: var(--slate-600); }
+.menu-item.is-active { color: #fff; background: var(--cyan); border-color: var(--cyan); }
+
+/* ヒント画面 */
+.hint-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hint-list { display: flex; flex-direction: column; gap: 12px; }
+.hint-card {
+  padding: 14px 16px;
+  border: 1px solid rgba(8, 145, 178, 0.5);
+  border-radius: 12px;
+  background: rgba(30, 41, 59, 0.95);
+}
+.hint-card-title { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--cyan-text); }
+.hint-card-body { margin: 0; font-size: 14px; line-height: 1.7; white-space: pre-line; color: var(--slate-100); }
+.hint-card.is-locked { border-color: var(--slate-800); background: rgba(15, 23, 42, 0.9); }
+.hint-card.is-locked .hint-card-title { color: var(--slate-500); }
+.hint-card.is-locked .hint-card-body { font-size: 12px; color: var(--slate-500); }
+
+.manual-card {
+  padding: 14px 16px;
+  border: 1px solid var(--slate-800);
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.7);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--slate-300);
+}
+.manual-card p { margin: 0 0 8px; }
+.manual-card p:last-child { margin-bottom: 0; }
+.manual-card strong { color: var(--cyan-text); }
+.manual-title { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: var(--slate-200); }
+
+/* ヒントのモーダル */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(2, 6, 23, 0.75);
+}
+.modal-card {
+  width: 100%;
+  max-width: 420px;
+  padding: 20px;
+  border: 1px solid var(--cyan);
+  border-radius: 14px;
+  background: var(--slate-900);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
+}
+.modal-title { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--cyan-text); }
+.modal-body { margin: 0 0 18px; font-size: 14px; line-height: 1.75; white-space: pre-line; color: var(--slate-100); }
+.modal-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.modal-actions button { padding: 10px 14px; border-radius: 8px; font-size: 14px; font-weight: 700; }
+.modal-sub { color: var(--slate-300); background: transparent; border: 1px solid var(--slate-600); }
+.modal-main { color: #fff; background: var(--cyan); border: 1px solid var(--cyan); }
+.modal-main:hover { background: var(--cyan-hover); }

@@ -27,13 +27,13 @@ const CLIENT_NAME = "Unknown";
 
 const FIRST_MESSAGE = `……突然すまない。君に頼みたいことがある。
 
-私の仲間が、消息不明になってしまった。
-最後の連絡では「IDを見つけた」とだけ言っていた。
+実は先日、私の仲間が消息不明になってしまった。
+最後の連絡では "IDを見つけた" とだけ言っていた。
 
-仲間の代わりに、そのIDを探してほしい。
+仲間の代わりに、その "ID" を探してほしい。
 
-手がかりは、11:00から始まる体験授業の教室に残されているはずだ。
-授業の邪魔にならないように探し出し、スマホで写真を撮るかメモして持ち帰ってくれ。
+手がかりは、11:00から始まる体験授業の教室に残されているはず。
+授業の邪魔にならないように探し出してほしい。
 
 ※今はまだ解かなくていい。解読は昼休みにゆっくりやってくれ。`;
 
@@ -255,16 +255,95 @@ ${progress.q1 ? "これでIDとパスワードがそろった。" : "あとはID
 パスワードが分かったら、このチャットに送ってほしい。`;
   }
 
-  // 5. ヒント（進み具合に合わせて出す）
-  if (has(t, ["ひんと", "hint", "わから", "分から", "助けて", "たすけて"])) {
-    if (!progress.q1) return HINTS.q1;
-    if (!progress.q2) return HINTS.q2;
-    return HINTS.done;
-  }
-
-  // 6. 不正解時の応答（解き方は出さない）
+  // 5. 不正解時の応答（解き方は出さない）
   return `【エラー】「${rawText}」は、IDでもパスワードでもないようだ。
 行き詰まったら「ヒント」と送ってくれ。`;
+}
+
+// ==========================================
+// ヒント（モーダル／ヒント画面）
+// ==========================================
+const HINT_WORDS = ["ひんと", "hint", "わから", "分から", "助けて", "たすけて"];
+
+// 答えのつもりで送った文は、ヒントの依頼として扱わない
+function isHintRequest(rawText) {
+  const t = normalizeText(rawText);
+  const isAnswer = matches(t, ANSWER_ID) || matches(t, ANSWER_PASSWORD) || matches(t, ANSWER_EX);
+  return !isAnswer && has(t, HINT_WORDS);
+}
+
+// 1行目が【…】なら見出し、残りを本文にする
+function splitHint(text) {
+  const lines = text.split("\n");
+  if (lines[0].startsWith("【")) {
+    return { title: lines[0].replace(/[【】]/g, ""), body: lines.slice(1).join("\n") };
+  }
+  return { title: "ヒント", body: text };
+}
+
+// いまの進み具合で見せるヒント
+function currentHintKey() {
+  if (!progress.q1) return "q1";
+  if (!progress.q2) return "q2";
+  return "done";
+}
+
+function openHintModal() {
+  const hint = splitHint(HINTS[currentHintKey()]);
+  document.getElementById("hint-modal-title").textContent = "💡 " + hint.title;
+  document.getElementById("hint-modal-body").textContent = hint.body;
+  document.getElementById("hint-modal").classList.remove("hidden");
+  document.getElementById("hint-modal-close").focus();
+}
+function closeHintModal() {
+  document.getElementById("hint-modal").classList.add("hidden");
+}
+function openHintPageFromModal() {
+  closeHintModal();
+  showPage("hint");
+}
+
+// ヒント画面のカード（解けるまでは鍵つき）
+const HINT_CARDS = [
+  { key: "q1",   label: "謎1",     isOpen: () => true,                       lockText: "" },
+  { key: "q2",   label: "謎2",     isOpen: () => progress.q1,                lockText: "謎1を解くと見られます" },
+  { key: "done", label: "ゴールへ", isOpen: () => progress.q1 && progress.q2, lockText: "IDとパスワードがそろうと見られます" },
+];
+
+function renderHints() {
+  const list = document.getElementById("hint-list");
+  list.textContent = "";
+  HINT_CARDS.forEach((card) => {
+    const open = card.isOpen();
+    const el = makeEl("section", "hint-card" + (open ? "" : " is-locked"));
+    el.append(makeEl("h2", "hint-card-title", (open ? "" : "🔒 ") + card.label));
+    el.append(makeEl("p", "hint-card-body", open ? splitHint(HINTS[card.key]).body : card.lockText));
+    list.appendChild(el);
+  });
+}
+
+// ==========================================
+// ハンバーガーメニュー
+// ==========================================
+function openMenu() {
+  document.getElementById("menu").classList.remove("hidden");
+  document.getElementById("menu-backdrop").classList.remove("hidden");
+  document.getElementById("menu-btn").setAttribute("aria-expanded", "true");
+}
+function closeMenu() {
+  document.getElementById("menu").classList.add("hidden");
+  document.getElementById("menu-backdrop").classList.add("hidden");
+  document.getElementById("menu-btn").setAttribute("aria-expanded", "false");
+}
+function toggleMenu() {
+  document.getElementById("menu").classList.contains("hidden") ? openMenu() : closeMenu();
+}
+
+// "chat"（チャット） / "hint"（ヒント）
+function showPage(page) {
+  currentPage = page;
+  closeMenu();
+  applyView();
 }
 
 function handleChatSubmit(e) {
@@ -273,6 +352,13 @@ function handleChatSubmit(e) {
   const rawText = inputEl.value.trim();
   if (!rawText) return;
   inputEl.value = "";
+
+  // 「ヒント」と送ったときは、チャットには残さず、モーダルで見せる
+  if (isHintRequest(rawText)) {
+    inputEl.blur();
+    openHintModal();
+    return;
+  }
 
   appendMessage("user", rawText);
 
@@ -328,17 +414,35 @@ function resetHcs() {
 // ?mode=hcs → ゴールPC画面
 // ?staff    → 上のバーに切替ボタンを出す（運営・テスト用）
 // ==========================================
-function switchMode(mode) {
-  const chatView = document.getElementById("view-chat");
-  const hcsView = document.getElementById("view-hcs");
-  const tabChat = document.getElementById("tab-chat");
-  const tabHcs = document.getElementById("tab-hcs");
+let currentMode = "chat";   // "chat"（参加者スマホ） / "hcs"（ゴールPC）
+let currentPage = "chat";   // currentMode が chat のときの、チャット / ヒント
 
-  const isHcs = mode === "hcs";
-  chatView.classList.toggle("hidden", isHcs);
-  hcsView.classList.toggle("hidden", !isHcs);
-  tabChat.classList.toggle("is-active", !isHcs);
-  tabHcs.classList.toggle("is-active", isHcs);
+function applyView() {
+  const isHcs = currentMode === "hcs";
+  const isChat = !isHcs && currentPage === "chat";
+  const isHint = !isHcs && currentPage === "hint";
+
+  document.getElementById("view-chat").classList.toggle("hidden", !isChat);
+  document.getElementById("view-hint").classList.toggle("hidden", !isHint);
+  document.getElementById("view-hcs").classList.toggle("hidden", !isHcs);
+  document.getElementById("menu-btn").classList.toggle("hidden", isHcs);
+  document.getElementById("tab-chat").classList.toggle("is-active", !isHcs);
+  document.getElementById("tab-hcs").classList.toggle("is-active", isHcs);
+  document.getElementById("menu-item-chat").classList.toggle("is-active", currentPage === "chat");
+  document.getElementById("menu-item-hint").classList.toggle("is-active", currentPage === "hint");
+
+  if (isHint) renderHints();
+  if (isChat) {
+    const box = document.getElementById("chat-messages");
+    box.scrollTop = box.scrollHeight;
+  }
+}
+
+function switchMode(mode) {
+  currentMode = mode === "hcs" ? "hcs" : "chat";
+  closeMenu();
+  closeHintModal();
+  applyView();
 }
 
 // 初期化実行
@@ -349,4 +453,14 @@ window.addEventListener("DOMContentLoaded", () => {
     document.getElementById("mode-bar").classList.remove("hidden");
   }
   switchMode(params.get("mode") === "hcs" ? "hcs" : "chat");
+
+  document.getElementById("menu-btn").addEventListener("click", toggleMenu);
+
+  // モーダルの外側を押したら閉じる／Escで閉じる
+  document.getElementById("hint-modal").addEventListener("click", (e) => {
+    if (e.target.id === "hint-modal") closeHintModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { closeHintModal(); closeMenu(); }
+  });
 });

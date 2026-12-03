@@ -18,6 +18,10 @@
 
   <!-- 上部バー（切替ボタンは運営・テスト用。URLに ?staff をつけたときだけ出る） -->
   <header class="topbar">
+    <button id="menu-btn" class="menu-btn" type="button" aria-label="メニューを開く" aria-expanded="false" aria-controls="menu">
+      <span></span><span></span><span></span>
+    </button>
+
     <div class="topbar-title">
       <span class="live-dot"></span>
       <span class="mono">OC-ARG // SECURE NETWORK</span>
@@ -47,24 +51,36 @@
       <!-- me.js でメッセージが挿入されます -->
     </div>
 
-    <!-- クイックヒント確認用アコーディオン（昼休み詰まり防止） -->
-    <div class="manual">
-      <details>
-        <summary>💡 捜査マニュアル（ヒント・進め方を確認）</summary>
-        <div class="manual-body">
-          <p><strong>【体験授業】</strong> 教室内の「ブログ風掲示物」と「調査メモ」を撮影する（まだ解かなくてOK）。</p>
-          <p><strong>【謎1】</strong> 2つの資料を組み合わせて場所を特定し、その場所の名前を下に送信する。</p>
-          <p><strong>【謎2】</strong> 特定した場所にある写真の暗号を解き、最終コマンドを送信する。</p>
-          <p><strong>【困ったら】</strong> 「ヒント」と送信する。</p>
-        </div>
-      </details>
-    </div>
-
     <!-- 入力フォーム -->
     <form id="chat-form" class="chat-form" onsubmit="handleChatSubmit(event)">
       <input id="chat-input" type="text" autocomplete="off" placeholder="解読した場所名やコマンドを入力..." />
       <button type="submit">送信</button>
     </form>
+  </main>
+
+  <!-- =========================================================
+       1-b. ヒント画面（ハンバーガーメニューから開く）
+  ========================================================== -->
+  <main id="view-hint" class="chat hidden">
+    <div class="status-bar">
+      <div class="status-left">
+        <span class="phase">💡 ヒント</span>
+      </div>
+      <button class="reset-link" type="button" onclick="showPage('chat')">チャットにもどる</button>
+    </div>
+
+    <div class="hint-scroll">
+      <!-- me.js で、進み具合に合わせたヒントのカードが入ります -->
+      <div id="hint-list" class="hint-list"></div>
+
+      <section class="manual-card">
+        <h2 class="manual-title">捜査マニュアル</h2>
+        <p><strong>【体験授業】</strong> 教室内の「ブログ風掲示物」と「調査メモ」を撮影する（まだ解かなくてOK）。</p>
+        <p><strong>【謎1】</strong> 2つの資料を組み合わせて場所を特定し、その場所の名前をチャットに送信する。</p>
+        <p><strong>【謎2】</strong> 特定した場所にある写真の暗号を解き、最終コマンドをチャットに送信する。</p>
+        <p><strong>【困ったら】</strong> このヒント画面を見るか、チャットに「ヒント」と送信する。</p>
+      </section>
+    </div>
   </main>
 
   <!-- =========================================================
@@ -151,6 +167,25 @@
 
     </div>
   </main>
+
+  <!-- ハンバーガーメニュー -->
+  <div id="menu-backdrop" class="menu-backdrop hidden" onclick="closeMenu()"></div>
+  <nav id="menu" class="menu hidden" aria-label="メニュー">
+    <button id="menu-item-chat" class="menu-item is-active" type="button" onclick="showPage('chat')">💬 チャット</button>
+    <button id="menu-item-hint" class="menu-item" type="button" onclick="showPage('hint')">💡 ヒント</button>
+  </nav>
+
+  <!-- 「ヒント」と送信したときのモーダル -->
+  <div id="hint-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="hint-modal-title">
+    <div class="modal-card">
+      <h2 id="hint-modal-title" class="modal-title">💡 ヒント</h2>
+      <p id="hint-modal-body" class="modal-body"></p>
+      <div class="modal-actions">
+        <button type="button" class="modal-sub" onclick="openHintPageFromModal()">ヒント一覧を見る</button>
+        <button id="hint-modal-close" type="button" class="modal-main" onclick="closeHintModal()">閉じる</button>
+      </div>
+    </div>
+  </div>
 
   <script src="js/me.js"></script>
 </body>
