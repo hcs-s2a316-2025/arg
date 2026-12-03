@@ -1,45 +1,58 @@
-// 前のチャットアプリの Service Worker とキャッシュを消す
+// PWA: Service Worker を登録する（オフラインでも開けるようにする）
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.unregister()));
-}
-if (window.caches) {
-  caches.keys().then((keys) => keys.forEach((k) => caches.delete(k)));
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js").catch(console.error);
+  });
 }
 
 // ==========================================
-// 設定・テキストデータ（本番前に部屋名等を変更可能）
+// 設定・テキストデータ（本番前に変更する）
 // ==========================================
 const GOAL_ROOM_NAME = "【PC室】"; // ★当日のゴール部屋名に書き換えてください
 const GOAL_DEVICE_NAME = "【HCS管理端末（PC）】"; // ★当日の機材名に書き換えてください
 
-const CRIMINAL_NAME = "Unknown（サイバー犯罪者）";
-const CLIENT_NAME = "依頼人（システム管理者）";
+// ★謎の答え（まだ仮）。決まったらここだけ書き換える
+// ・ひらがな/カタカナ、全角/半角、大文字/小文字、スペース、ローマ字の書き方（shi/si など）のちがいは気にしなくてよい
+// ・1つの答えに、書き方を何通りでも並べられる
+const ANSWER_ID = ["TOSHOSHITSU", "としょしつ", "図書室"]; // 謎1の答え＝ID（仮）
+const ANSWER_PASSWORD = ["HANNIN TAIHO", "はんにんたいほ", "犯人逮捕"]; // 謎2の答え＝パスワード（仮）
+const ANSWER_EX = ["SHINSOU", "しんそう", "真相"]; // 謎EX（120%用）の答え（仮）
 
-const FIRST_MESSAGE = `ようこそ。私はこの学校のネットワークに侵入した者だ。
-お前たちには私の正体を暴くゲームに参加してもらおう。
+// チャットに表示する答え（ゴールで入力してもらう形）
+const SHOW_ID = "TOSHOSHITSU"; // 仮
+const SHOW_PASSWORD = "HANNIN TAIHO"; // 仮
+const SHOW_EX = "SHINSOU"; // 仮
 
-まずは 11:00から始まる体験授業 に参加しろ。
-教室のどこかに、私に関する手がかりが「2つ」隠されている。授業の邪魔にならないよう見つけ出し、スマホで写真を撮るかメモして持ち帰れ。
+const CLIENT_NAME = "Unknown";
 
-※今はまだ謎を解く必要はない。解読は昼休みにゆっくりやれ。`;
+const FIRST_MESSAGE = `……突然すまない。君に頼みたいことがある。
 
-// 「ヒント」と送ったときの文（進み具合で変わる）
+私の仲間が、消息不明になってしまった。
+最後の連絡では「IDを見つけた」とだけ言っていた。
+
+仲間の代わりに、そのIDを探してほしい。
+
+手がかりは、11:00から始まる体験授業の教室に残されているはずだ。
+授業の邪魔にならないように探し出し、スマホで写真を撮るかメモして持ち帰ってくれ。
+
+※今はまだ解かなくていい。解読は昼休みにゆっくりやってくれ。`;
+
+// 「ヒント」と送ったときの文（進み具合で変わる）（仮）
 const HINTS = {
   q1: `【ヒント：謎1】
-教室で見つけた2つの資料（ブログの数字と、調査メモの五十音表）を照らし合わせてみよう。
-答えは、学校の中の場所の名前だ。`,
+教室で見つけた2つの資料を照らし合わせてみてくれ。
+そこから浮かび上がる言葉が、仲間の見つけたIDだ。`,
   q2: `【ヒント：謎2】
-図書室の写真のアルファベットを、逆順（A↔Z, B↔Y...）で読み解いてみよう。
-答えは英語ではなく、ローマ字の日本語だ。`,
+次はパスワードだ。IDの手がかりの先に、もう1つ暗号が残されているはずだ。`,
   done: `【ヒント】
-もう謎はない。14:00になったら ${GOAL_ROOM_NAME} へ向かえ。`,
+IDとパスワードはそろった。14:00になったら ${GOAL_ROOM_NAME} へ向かってくれ。`,
 };
 
 // ==========================================
 // チャット状態管理
 // ==========================================
-const STORAGE_KEY = "oc_arg_chat_history_v2";
-const PROGRESS_KEY = "oc_arg_progress_v1";
+const STORAGE_KEY = "oc_arg_chat_history_v3";   // 話の筋を変えたので、前の会話は使わない
+const PROGRESS_KEY = "oc_arg_progress_v2";
 
 let chatHistory = [];
 // どこまで解いたか（開き直しても残る）
@@ -58,7 +71,7 @@ function loadChat() {
   } catch (e) { /* 読めなければ最初から */ }
 
   if (chatHistory.length === 0) {
-    addMessage("criminal", FIRST_MESSAGE);   // 最初の1通（時刻は開いたときの時刻）
+    addMessage("client", FIRST_MESSAGE);   // 最初の1通（時刻は開いたときの時刻）
   }
   updatePhase();
   renderChat();
@@ -75,7 +88,7 @@ function resetChat() {
   if (confirm("会話履歴を初期状態に戻しますか？")) {
     chatHistory = [];
     progress = { q1: false, q2: false, ex: false };
-    addMessage("criminal", FIRST_MESSAGE);
+    addMessage("client", FIRST_MESSAGE);
     updatePhase();
     renderChat();
   }
@@ -87,17 +100,17 @@ function getCurrentTimeStr() {
 }
 
 function addMessage(sender, text) {
-  const name = sender === "criminal" ? CRIMINAL_NAME : sender === "client" ? CLIENT_NAME : "";
+  const name = sender === "client" ? CLIENT_NAME : "";
   chatHistory.push({ sender, name, text, time: getCurrentTimeStr() });
   saveChat();
 }
 
 // 進み具合から Phase の表示を決める（開き直しても同じ表示になる）
 function updatePhase() {
-  let label = "Phase 1: 潜入捜査中";
-  if (progress.q2 && progress.ex) label = "Phase 3: 最終決戦待機（120%）";
-  else if (progress.q2) label = "Phase 3: 最終決戦待機（100%）";
-  else if (progress.q1) label = "Phase 2: 図書室捜索中";
+  let label = "Phase 1: ID捜索中";
+  if (progress.q1 && progress.q2 && progress.ex) label = "Phase 3: ログイン待機（120%）";
+  else if (progress.q1 && progress.q2) label = "Phase 3: ログイン待機（100%）";
+  else if (progress.q1) label = "Phase 2: パスワード捜索中";
   document.getElementById("mission-phase").textContent = label;
 }
 
@@ -112,26 +125,15 @@ function makeEl(tag, className, text) {
 }
 
 function makeMessageEl(msg) {
-  const isUser = msg.sender === "user";
-  const wrapper = makeEl("div", "flex flex-col " + (isUser ? "items-end" : "items-start"));
-
-  if (isUser) {
-    wrapper.append(
-      makeEl("div", "bg-cyan-600 text-white px-4 py-2.5 rounded-2xl rounded-tr-sm max-w-[82%] text-sm shadow whitespace-pre-line break-words", msg.text),
-      makeEl("span", "text-[10px] text-slate-500 mt-1 mr-1", msg.time)
-    );
-  } else {
-    const isCriminal = msg.sender === "criminal";
-    const badgeClass = isCriminal ? "text-red-400" : "text-emerald-400";
-    const bubbleClass = isCriminal
-      ? "bg-slate-800/95 border border-red-900/60 text-slate-100"
-      : "bg-slate-800/95 border border-emerald-800/60 text-slate-100";
-    wrapper.append(
-      makeEl("span", `text-[11px] font-bold ${badgeClass} mb-1 ml-1`, msg.name),
-      makeEl("div", `${bubbleClass} px-4 py-3 rounded-2xl rounded-tl-sm max-w-[88%] text-sm leading-relaxed whitespace-pre-line break-words shadow`, msg.text),
-      makeEl("span", "text-[10px] text-slate-500 mt-1 ml-1", msg.time)
-    );
+  // 見た目は css/style.css の .msg--user / .msg--client で決まる
+  const wrapper = makeEl("div", `msg msg--${msg.sender}`);
+  if (msg.sender !== "user") {
+    wrapper.append(makeEl("span", "msg-name", msg.name));
   }
+  wrapper.append(
+    makeEl("div", "msg-bubble", msg.text),
+    makeEl("span", "msg-time", msg.time)
+  );
   return wrapper;
 }
 
@@ -177,64 +179,80 @@ function looseRomaji(text) {
     .replace(/n+/g, "n");
 }
 
+// 送られた文に、答えのどれかが入っているか
+function matches(t, answers) {
+  const r = looseRomaji(t);
+  return answers.some((a) => {
+    const n = normalizeText(a);
+    return t.includes(n) || r.includes(looseRomaji(n));
+  });
+}
+
 function makeReply(rawText) {
   const t = normalizeText(rawText);
-  const r = looseRomaji(t);
-  const isQ2 = has(t, ["はんにんたいほ", "犯人逮捕"]) || r.includes("hanintaiho");
-  const isEx = has(t, ["しんそう", "真相"]) || r.includes("sinso");
+  const isQ2 = matches(t, ANSWER_PASSWORD);
+  const isEx = matches(t, ANSWER_EX);
 
-  // 1. 120%コマンド（HANNIN TAIHO SHINSOU）
+  // 1. パスワード＋謎EX（120%）
   if (isQ2 && isEx) {
     progress.q2 = true;
     progress.ex = true;
-    return `【特殊コマンド検知：120%ルート確定】
-……なんだと？ 君は隠された裏の暗号（SHINSOU）まで解き明かしたのか！
+    // IDがまだなら、IDは教えない
+    const idText = progress.q1 ? `ID「${SHOW_ID}」と、` : "IDと、";
+    let text = `【特殊キーワード検知：120%ルート確定】
+……驚いた。隠された裏の暗号（${SHOW_EX}）まで解き明かしたのか。
 
-システムロックが解除される 14:00 まで、まずは午後のプログラムに参加して待機してくれ。
-14:00になったら ${GOAL_ROOM_NAME} へ向かえ。そこにある ${GOAL_DEVICE_NAME} のHCS管理画面に「HANNIN TAIHO SHINSOU」を入力すれば、事件のすべての真相が暴かれる！`;
-  }
-
-  // 2. 謎2（100%最終コマンド：HANNIN TAIHO）
-  if (isQ2) {
-    progress.q2 = true;
-    let text = `【最終コマンド受理：100%クリア条件達成】
-見事だ！犯人を逮捕するためのコマンド「HANNIN TAIHO」が判明した。
-
-ただし、犯人のロックが解除される 14:00 まではまだ実行できない。
-まずは午後のプログラムに参加して待機してくれ。
-
-14:00になったら ${GOAL_ROOM_NAME} へ向かえ。
-そこに用意された ${GOAL_DEVICE_NAME} のHCS管理サイトに今のコマンドを入力して犯人を追い詰めるんだ！（※新たな謎解きはないから安心して向かってくれ）`;
-    if (progress.ex) {
+14:00になったら ${GOAL_ROOM_NAME} へ向かってくれ。
+${GOAL_DEVICE_NAME} で、${idText}パスワードの後ろに「${SHOW_EX}」を続けて入力すれば、すべての真相が分かるはずだ。`;
+    if (!progress.q1) {
       text += `
 
-……待て。君は裏の暗号（SHINSOU）も解いていたな。ゴールでは「HANNIN TAIHO SHINSOU」と続けて入力してみろ。`;
+……ただ、IDがまだ分かっていない。教室の手がかりも解いてくれ。`;
     }
     return text;
   }
 
-  // 3. 謎EX（SHINSOU）だけ
+  // 2. 謎2（パスワード）
+  if (isQ2) {
+    progress.q2 = true;
+    let text = `【パスワード取得：100%クリア条件達成】
+見事だ！ パスワード「${SHOW_PASSWORD}」を手に入れた。
+${progress.q1 ? "これでIDとパスワードがそろった。" : "あとはIDだ。教室の手がかりも解いてくれ。"}
+
+ただし、ログインできるのは 14:00 からだ。
+それまでは午後のプログラムに参加して待っていてくれ。
+
+14:00になったら ${GOAL_ROOM_NAME} へ向かい、${GOAL_DEVICE_NAME} でログインしてくれ。（※新たな謎解きはない。安心して向かってくれ）`;
+    if (progress.ex) {
+      text += `
+
+……待て。君は裏の暗号（${SHOW_EX}）も解いていたな。ゴールでは、パスワードの後ろに続けて入力してみてくれ。`;
+    }
+    return text;
+  }
+
+  // 3. 謎EXだけ
   if (isEx) {
     progress.ex = true;
     if (progress.q2) {
-      return `【隠しキーワード検知：SHINSOU】
+      return `【隠しキーワード検知：${SHOW_EX}】
 それは裏の暗号の答えだな！
-表の最終コマンド（HANNIN TAIHO）の後ろに続けて「HANNIN TAIHO SHINSOU」とゴールで入力すると、120%クリア（真相エンド）になるぞ！`;
+ゴールで、パスワード「${SHOW_PASSWORD}」の後ろに続けて「${SHOW_EX}」と入力すると、120%クリア（真相エンド）になるはずだ。`;
     }
-    // 謎2がまだなら、謎2の答えは教えない
-    return `【隠しキーワード検知：SHINSOU】
+    // パスワードがまだなら、パスワードは教えない
+    return `【隠しキーワード検知：${SHOW_EX}】
 それは裏の暗号の答えだな！ よく見つけた。
-この言葉を覚えておけ。表の暗号（最終コマンド）が解けたら、その後ろに続けて使うことになる。`;
+この言葉を覚えておいてくれ。パスワードが分かったら、その後ろに続けて使うことになる。`;
   }
 
-  // 4. 謎1（としょしつ / 図書室）
-  if (has(t, ["としょしつ", "図書室"]) || r.includes("tosositu")) {
+  // 4. 謎1（ID）
+  if (matches(t, ANSWER_ID)) {
     progress.q1 = true;
-    return `【認証成功：謎1クリア】
-よく解読した！座標が示していたのは「図書室」だ。
+    return `【ID取得：謎1クリア】
+よく解読してくれた！ 仲間が見つけたIDは「${SHOW_ID}」だ。
 
-昼休みのうちに図書室へ向かい、隠された写真や掲示物を探してくれ。
-見つけたら、そこに書かれた暗号を解読し、導き出された「最終コマンド」をこのチャットに送信しろ。`;
+次はパスワードだ。昼休みのうちに、残りの手がかりを探してくれ。
+パスワードが分かったら、このチャットに送ってほしい。`;
   }
 
   // 5. ヒント（進み具合に合わせて出す）
@@ -245,8 +263,8 @@ function makeReply(rawText) {
   }
 
   // 6. 不正解時の応答（解き方は出さない）
-  return `【エラー】「${rawText}」は有効な場所名またはコマンドではないようだ。
-行き詰まったら「ヒント」と送信してくれ。`;
+  return `【エラー】「${rawText}」は、IDでもパスワードでもないようだ。
+行き詰まったら「ヒント」と送ってくれ。`;
 }
 
 function handleChatSubmit(e) {
@@ -274,46 +292,35 @@ function handleHcsSubmit(e) {
   const errorEl = document.getElementById("hcs-error-msg");
   const normalized = inputEl.value.normalize("NFKC").toUpperCase().replace(/\s+/g, "");
 
+  if (normalized === "HANNINTAIHOSHINSOU" || normalized === "HANNINTAIHOSINSOU") {
+    showHcsResult("true");   // 120%クリア
+  } else if (normalized === "HANNINTAIHO") {
+    showHcsResult("clear");  // 100%クリア
+  } else {
+    errorEl.classList.remove("hidden");  // エラー
+  }
+}
+
+// state: "locked"（入力前） / "clear"（100%） / "true"（120%）
+// 色は css/style.css の .is-locked / .is-clear / .is-true で決まる
+function showHcsResult(state) {
   const card = document.getElementById("hcs-card");
   const badge = document.getElementById("hcs-status-badge");
+  const labels = { locked: "STATUS: LOCKED", clear: "STATUS: UNLOCKED", true: "STATUS: 120% UNLOCKED" };
 
-  if (normalized === "HANNINTAIHOSHINSOU" || normalized === "HANNINTAIHOSINSOU") {
-    // 120%クリア
-    errorEl.classList.add("hidden");
-    document.getElementById("hcs-login-panel").classList.add("hidden");
-    document.getElementById("hcs-clear-120").classList.remove("hidden");
-    card.classList.remove("alert-pulse", "border-red-500/70");
-    card.classList.add("border-amber-400");
-    badge.textContent = "STATUS: 120% UNLOCKED";
-    badge.className = "px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-amber-950 text-amber-300 border border-amber-500";
-  } else if (normalized === "HANNINTAIHO") {
-    // 100%クリア
-    errorEl.classList.add("hidden");
-    document.getElementById("hcs-login-panel").classList.add("hidden");
-    document.getElementById("hcs-clear-100").classList.remove("hidden");
-    card.classList.remove("alert-pulse", "border-red-500/70");
-    card.classList.add("border-emerald-500");
-    badge.textContent = "STATUS: UNLOCKED";
-    badge.className = "px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-emerald-950 text-emerald-400 border border-emerald-600";
-  } else {
-    // エラー
-    errorEl.classList.remove("hidden");
-  }
+  document.getElementById("hcs-error-msg").classList.add("hidden");
+  document.getElementById("hcs-login-panel").classList.toggle("hidden", state !== "locked");
+  document.getElementById("hcs-clear-100").classList.toggle("hidden", state !== "clear");
+  document.getElementById("hcs-clear-120").classList.toggle("hidden", state !== "true");
+
+  card.className = `hcs-card is-${state}`;
+  badge.className = `status-badge mono is-${state}`;
+  badge.textContent = labels[state];
 }
 
 function resetHcs() {
   document.getElementById("hcs-command-input").value = "";
-  document.getElementById("hcs-error-msg").classList.add("hidden");
-  document.getElementById("hcs-login-panel").classList.remove("hidden");
-  document.getElementById("hcs-clear-100").classList.add("hidden");
-  document.getElementById("hcs-clear-120").classList.add("hidden");
-
-  const card = document.getElementById("hcs-card");
-  const badge = document.getElementById("hcs-status-badge");
-  card.classList.add("alert-pulse", "border-red-500/70");
-  card.classList.remove("border-emerald-500", "border-amber-400");
-  badge.textContent = "STATUS: LOCKED";
-  badge.className = "px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-red-950 text-red-400 border border-red-700";
+  showHcsResult("locked");
 }
 
 // ==========================================
@@ -327,17 +334,11 @@ function switchMode(mode) {
   const tabChat = document.getElementById("tab-chat");
   const tabHcs = document.getElementById("tab-hcs");
 
-  if (mode === "hcs") {
-    chatView.classList.add("hidden");
-    hcsView.classList.remove("hidden");
-    tabHcs.className = "px-3 py-1 rounded text-xs font-bold transition bg-red-600 text-white";
-    tabChat.className = "px-3 py-1 rounded text-xs font-bold transition text-slate-400 hover:text-white";
-  } else {
-    hcsView.classList.add("hidden");
-    chatView.classList.remove("hidden");
-    tabChat.className = "px-3 py-1 rounded text-xs font-bold transition bg-cyan-600 text-white";
-    tabHcs.className = "px-3 py-1 rounded text-xs font-bold transition text-slate-400 hover:text-white";
-  }
+  const isHcs = mode === "hcs";
+  chatView.classList.toggle("hidden", isHcs);
+  hcsView.classList.toggle("hidden", !isHcs);
+  tabChat.classList.toggle("is-active", !isHcs);
+  tabHcs.classList.toggle("is-active", isHcs);
 }
 
 // 初期化実行
