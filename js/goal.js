@@ -74,6 +74,7 @@ function resetHcs() {
   if (autoResetTimer) {
     clearTimeout(autoResetTimer);
     autoResetTimer = null;
+    document.getElementById("hcs-login-password-input").type = "password";
   }
 
   document.getElementById("hcs-login-id-input").value = "";
@@ -90,3 +91,40 @@ function resetHcs() {
   badge.textContent = "STATUS: LOCKED";
   badge.className = "px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-red-950 text-red-400 border border-red-700";
 }
+
+// ==========================================
+// パスワード表示切替（押している間だけ表示）
+// ==========================================
+window.addEventListener("DOMContentLoaded", () => {
+  const pwInput = document.getElementById("hcs-login-password-input");
+  const toggleBtn = document.getElementById("toggle-pw-btn");
+  const eyeClosed = document.getElementById("eye-icon-closed");
+  const eyeOpen = document.getElementById("eye-icon-open");
+
+  if (!pwInput || !toggleBtn) return;
+
+  // 表示する処理
+  const showPassword = (e) => {
+    e.preventDefault(); // スマホ長押し時のメニュー表示などを防止
+    pwInput.type = "text";
+    eyeClosed.classList.add("hidden");
+    eyeOpen.classList.remove("hidden");
+  };
+
+  // 隠す処理
+  const hidePassword = () => {
+    pwInput.type = "password";
+    eyeOpen.classList.add("hidden");
+    eyeClosed.classList.remove("hidden");
+  };
+
+  // PCマウス操作（押した瞬間／離した瞬間／カーソルが外れた瞬間）
+  toggleBtn.addEventListener("mousedown", showPassword);
+  toggleBtn.addEventListener("mouseup", hidePassword);
+  toggleBtn.addEventListener("mouseleave", hidePassword);
+
+  // スマホ・タブレットのタッチ操作（指で触れた瞬間／離した瞬間）
+  toggleBtn.addEventListener("touchstart", showPassword, { passive: false });
+  toggleBtn.addEventListener("touchend", hidePassword);
+  toggleBtn.addEventListener("touchcancel", hidePassword);
+});
