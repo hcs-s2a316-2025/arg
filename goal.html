@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HCS 統合管理コンソール // TERMINAL</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="css/goal.css" />
+</head>
+<body class="cyber-grid min-h-screen flex flex-col">
+
+  <!-- 上部ステータスヘッダー -->
+  <header class="bg-slate-950/90 border-b border-slate-800 px-4 py-2.5 flex items-center justify-between sticky top-0 z-50 backdrop-blur">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="font-mono-tech text-xs md:text-sm font-bold tracking-wider text-slate-200">
+        OC-ARG // HCS SECURE TERMINAL
+      </span>
+    </div>
+    <span class="font-mono-tech text-xs text-slate-400">
+      GOAL CONSOLE
+    </span>
+  </header>
+
+  <!-- ゴール地点PC用：HCS管理サイト画面 -->
+  <main id="view-hcs" class="flex-1 flex items-center justify-center p-4 md:p-8">
+    <div class="max-w-2xl w-full bg-slate-900/95 border-2 border-red-500/70 rounded-xl shadow-2xl overflow-hidden alert-pulse" id="hcs-card">
+      
+      <!-- HCSヘッダー -->
+      <div class="bg-slate-950 px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-mono-tech text-red-400 tracking-widest">HIGH-SCHOOL CYBER SECURITY SYSTEM</div>
+          <h1 class="text-lg md:text-xl font-bold text-white tracking-wide mt-0.5">HCS 統合管理コンソール</h1>
+        </div>
+        <span id="hcs-status-badge" class="px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-red-950 text-red-400 border border-red-700">
+          STATUS: LOCKED
+        </span>
+      </div>
+
+      <!-- 初期ロック画面（コマンド入力前） -->
+      <div id="hcs-login-panel" class="p-6 md:p-8 space-y-6">
+        <div class="bg-slate-950/80 border border-slate-700 rounded-lg p-4 text-sm text-slate-200 space-y-1">
+          <p class="font-bold text-cyan-400 flex items-center gap-2">
+            <span>🔐</span> 管理者認証コンソール
+          </p>
+          <p class="text-xs md:text-sm text-slate-300 leading-relaxed">
+            現在、外部からの不正接続を防ぐため、管理者権限がロックされています。設定を変更するには、正規の「ログインID」と「パスワード」を入力して認証を行ってください。
+          </p>
+        </div>
+
+        <form onsubmit="handleHcsSubmit(event)" class="space-y-4">
+          <!-- ログインID -->
+          <div>
+            <label class="block text-xs font-mono-tech text-slate-400 uppercase tracking-wider mb-2">
+              ENTER LOGIN ID (半角英字)
+            </label>
+            <input
+              id="hcs-login-id-input"
+              type="text"
+              autocomplete="off"
+              placeholder="例：admin"
+              class="w-full bg-slate-950 border-2 border-slate-700 focus:border-cyan-500 rounded-lg px-4 py-3.5 text-lg md:text-xl font-mono-tech tracking-widest text-cyan-300 placeholder-slate-600 focus:outline-none"
+            />
+          </div>
+
+          <!-- ログインパスワード -->
+          <div>
+            <label class="block text-xs font-mono-tech text-slate-400 uppercase tracking-wider mb-2">
+              ENTER LOGIN PASSWORD (半角英数字)
+            </label>
+            <input
+              id="hcs-login-password-input"
+              type="password"
+              autocomplete="off"
+              placeholder="例：XXXXXXXXXXX"
+              class="w-full bg-slate-950 border-2 border-slate-700 focus:border-cyan-500 rounded-lg px-4 py-3.5 text-lg md:text-xl font-mono-tech tracking-widest text-cyan-300 placeholder-slate-600 focus:outline-none uppercase"
+            />
+          </div>
+
+          <p id="hcs-error-msg" class="hidden text-sm text-red-400 font-bold">
+            ❌ エラー：IDまたはパスワードが一致しません。入力内容を確認してください。
+          </p>
+
+          <button
+            type="submit"
+            class="w-full bg-red-600 hover:bg-red-500 active:bg-red-700 text-white font-bold py-3.5 rounded-lg text-base tracking-wider shadow-lg transition cursor-pointer"
+          >
+            ログインしてシステムを実行する
+          </button>
+        </form>
+      </div>
+
+      <!-- 100%クリア演出画面（依頼人の不正アクセスを助長してしまうエンド） -->
+      <div id="hcs-clear-100" class="hidden p-6 md:p-8 space-y-6 text-center">
+        <div class="inline-block px-4 py-1 rounded-full bg-emerald-950 border border-emerald-500 text-emerald-400 font-mono-tech text-xs font-bold tracking-widest">
+          SECURITY RELEASED // 100% CLEAR
+        </div>
+        <h2 class="text-2xl md:text-3xl font-bold text-white">
+          COMMAND EXECUTED...
+        </h2>
+        <p class="text-sm md:text-base text-slate-300 leading-relaxed max-w-lg mx-auto">
+            コマンド「HCS1968FREE」が実行され、hageのアカウントからのアクセスが承認された。<br>
+            <span class="text-red-400 font-bold">……しかし、それは本校の正規アカウントではなく、悪意ある外部からの不正アクセスだった。気づいた時には、すでに機密情報が盗み出されていた！</span>
+        </p>
+
+        <div class="bg-slate-950 border border-red-800/70 rounded-lg p-5 text-left max-w-lg mx-auto space-y-2">
+          <div class="text-xs font-mono-tech text-red-400 font-bold">【ログ解析：依頼人の正体】</div>
+          <p class="text-xs md:text-sm text-slate-300 leading-relaxed">
+            依頼人は「調査」と偽り、連絡が途絶えた学内協力者の代わりに、オープンキャンパス生である君を利用して外部から不正アクセスを成功させようとしていたのだ……！
+          </p>
+        </div>
+
+        <div class="pt-4 border-t border-slate-800 flex justify-between items-center text-xs text-slate-500">
+          <span>RANK: ACCOMPLICE (100%)</span>
+          <button onclick="resetHcs()" class="text-slate-400 hover:text-white underline font-mono-tech">
+            RESET CONSOLE
+          </button>
+        </div>
+      </div>
+
+      <!-- 120%クリア演出画面（アカウント凍結で不正アクセスを阻止する真相エンド） -->
+      <div id="hcs-clear-120" class="hidden p-6 md:p-8 space-y-6 text-center">
+        <div class="inline-block px-4 py-1 rounded-full bg-amber-950 border border-amber-400 text-amber-300 font-mono-tech text-xs font-bold tracking-widest">
+          TRUE ENDING // 120% COMPLETE
+        </div>
+        <h2 class="text-2xl md:text-3xl font-bold text-amber-300">
+          INTRUSION PREVENTED!
+        </h2>
+        <p class="text-sm md:text-base text-slate-200 leading-relaxed max-w-lg mx-auto">
+          コマンド「FREEZE」が実行され、hageのアカウントを<strong>緊急凍結</strong>しました！
+        </p>
+
+        <div class="bg-slate-950 border border-amber-500/70 rounded-lg p-5 text-left max-w-lg mx-auto space-y-2">
+          <div class="text-xs font-mono-tech text-amber-400 font-bold">【機密ファイル：事件の真相】</div>
+          <p class="text-xs md:text-sm text-slate-300 leading-relaxed">
+            依頼人の本当の目的は学校への不正アクセスだった。連絡が途絶えた学内の協力者は良心の呵責から裏切り、金庫の開き戸に依頼人のアカウントを凍結させる最後の鍵「ZE」を残していたのだ。君の観察眼が学校のネットワークを救った！
+          </p>
+        </div>
+
+        <div class="pt-4 border-t border-slate-800 flex justify-between items-center text-xs text-slate-500">
+          <span>RANK: GUARDIAN (120%)</span>
+          <button onclick="resetHcs()" class="text-slate-400 hover:text-white underline font-mono-tech">
+            RESET CONSOLE
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <script src="js/goal.js"></script>
+</body>
+</html>
