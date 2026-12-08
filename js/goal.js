@@ -1,3 +1,6 @@
+// 自動リセット用のタイマー管理変数
+let autoResetTimer = null;
+
 // ==========================================
 // ゴールPC（HCS管理サイト）判定ロジック
 // ==========================================
@@ -24,8 +27,13 @@ function handleHcsSubmit(e) {
   const card = document.getElementById("hcs-card");
   const badge = document.getElementById("hcs-status-badge");
 
-  // IDが "admin" の場合のみパスワードを判定
-  if (normalizedId === "admin" && normalizedPw === "HCS1968FREEZE") {
+  // 既存のタイマーがあれば一旦クリア
+  if (autoResetTimer) {
+    clearTimeout(autoResetTimer);
+  }
+
+  // IDが "KURODA" の場合のみパスワードを判定
+  if (normalizedId === "kuroda" && normalizedPw === "HCS1968FREEZE") {
     // 120%クリア（アカウント凍結・不正アクセス阻止）
     errorEl.classList.add("hidden");
     document.getElementById("hcs-login-panel").classList.add("hidden");
@@ -34,7 +42,13 @@ function handleHcsSubmit(e) {
     card.classList.add("border-amber-400");
     badge.textContent = "STATUS: ACCOUNT FROZEN (120%)";
     badge.className = "px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-amber-950 text-amber-300 border border-amber-500";
-  } else if (normalizedId === "admin" && normalizedPw === "HCS1968FREE") {
+
+    // 1分後（60,000ミリ秒後）に自動リセット
+    autoResetTimer = setTimeout(() => {
+      resetHcs();
+    }, 60000);
+
+  } else if (normalizedId === "kuroda" && normalizedPw === "HCS1968FREE") {
     // 100%クリア（制限解放・依頼人の不正アクセス助長）
     errorEl.classList.add("hidden");
     document.getElementById("hcs-login-panel").classList.add("hidden");
@@ -43,6 +57,12 @@ function handleHcsSubmit(e) {
     card.classList.add("border-emerald-500");
     badge.textContent = "STATUS: SYSTEM FREE (100%)";
     badge.className = "px-3 py-1 rounded-full text-xs font-mono-tech font-bold bg-emerald-950 text-emerald-400 border border-emerald-600";
+
+    // 1分後（60,000ミリ秒後）に自動リセット
+    autoResetTimer = setTimeout(() => {
+      resetHcs();
+    }, 45000);
+
   } else {
     // エラー
     errorEl.classList.remove("hidden");
@@ -50,6 +70,12 @@ function handleHcsSubmit(e) {
 }
 
 function resetHcs() {
+  // 手動リセット時もタイマーを止める
+  if (autoResetTimer) {
+    clearTimeout(autoResetTimer);
+    autoResetTimer = null;
+  }
+
   document.getElementById("hcs-login-id-input").value = "";
   document.getElementById("hcs-login-password-input").value = "";
   document.getElementById("hcs-error-msg").classList.add("hidden");
