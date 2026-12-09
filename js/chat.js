@@ -8,43 +8,52 @@ if ("serviceWorker" in navigator) {
 // ==========================================
 // 設定・テキストデータ（本番前に変更する）
 // ==========================================
-const GOAL_ROOM_NAME = "【PC室】"; // ★当日のゴール部屋名に書き換えてください
-const GOAL_DEVICE_NAME = "【HCS管理端末（PC）】"; // ★当日の機材名に書き換えてください
+const GOAL_ROOM_NAME = "PC室"; // ★当日のゴール部屋名に書き換えてください
+const GOAL_DEVICE_NAME = "HCS管理端末"; // ★当日の機材名に書き換えてください
 
-// ★謎の答え（まだ仮）。決まったらここだけ書き換える
+// ★金庫の暗証番号（仮）。本番の番号が決まったらここだけ書き換える
+const SAFE_CODE = "1234";
+
+// ★最初に送る URL（仮）。本番の URL が決まったらここだけ書き換える
+const FIRST_URL = "https://example.com";
+
+// ★謎の答え。決まったらここだけ書き換える
 // ・ひらがな/カタカナ、全角/半角、大文字/小文字、スペース、ローマ字の書き方（shi/si など）のちがいは気にしなくてよい
 // ・1つの答えに、書き方を何通りでも並べられる
-const ANSWER_ID = ["TOSHOSHITSU", "としょしつ", "図書室"]; // 謎1の答え＝ID（仮）
-const ANSWER_PASSWORD = ["HANNIN TAIHO", "はんにんたいほ", "犯人逮捕"]; // 謎2の答え＝パスワード（仮）
-const ANSWER_EX = ["SHINSOU", "しんそう", "真相"]; // 謎EX（120%用）の答え（仮）
+const ANSWER_ROOM = ["TOSHOSHITSU", "としょしつ", "図書室"]; // 最初の暗号の答え（図書室へ向かわせる）
+const ANSWER_ID = ["KURODA", "くろだ", "黒田"];              // ID（金庫に平文で書かれている。ゴール画面と同じ）
+const ANSWER_COMMAND = ["HCS1968FREE"];                      // コマンド（金庫の暗号文の答え。ゴール画面と同じ）
 
 // チャットに表示する答え（ゴールで入力してもらう形）
-const SHOW_ID = "TOSHOSHITSU"; // 仮
-const SHOW_PASSWORD = "HANNIN TAIHO"; // 仮
-const SHOW_EX = "SHINSOU"; // 仮
+const SHOW_ID = "KURODA";
+const SHOW_COMMAND = "HCS1968FREE";
 
 const CLIENT_NAME = "Unknown";
 
-const FIRST_MESSAGE = `……突然すまない。君に頼みたいことがある。
+// 最初に送るメッセージ（上から順に、Unknown が1通ずつ送る）
+const FIRST_MESSAGES = [
+`……突然すまない。君に頼みたいことがある。
 
 実は先日、私の仲間が消息不明になってしまった。
-最後の連絡では "金庫に関する情報" だけ伝えられた。
+最後の連絡では、とある "サイト" のことだけ伝えられた。
 
-仲間の代わりに、その "金庫" を探してほしい。
+仲間の代わりに、その "サイト" から答えを探してほしい。
+これが、消えた仲間が残した "URL" だ。`,
+FIRST_URL,
+`体験授業の教室の中にある展示物を、よく観察してくれ。何かヒントがあるかもしれない。
 
-これが消えた仲間が残した最後のメッセージだ。
-
-答えがわかったら私に送信してほしい。`;
+答えがわかったら、私に送信してほしい。`
+];
 
 // ==========================================
 // チャット状態管理
 // ==========================================
-const STORAGE_KEY = "oc_arg_chat_history_v3";   // 話の筋を変えたので、前の会話は使わない
-const PROGRESS_KEY = "oc_arg_progress_v2";
+const STORAGE_KEY = "oc_arg_chat_history_v4";   // 話の筋を変えたので、前の会話は使わない
+const PROGRESS_KEY = "oc_arg_progress_v3";
 
 let chatHistory = [];
 // どこまで解いたか（開き直しても残る）
-let progress = { q1: false, q2: false, ex: false };
+let progress = { room: false, id: false, cmd: false };
 
 function loadChat() {
   try {
@@ -55,14 +64,18 @@ function loadChat() {
   }
   try {
     const p = JSON.parse(localStorage.getItem(PROGRESS_KEY));
-    if (p) progress = { q1: !!p.q1, q2: !!p.q2, ex: !!p.ex };
+    if (p) progress = { room: !!p.room, id: !!p.id, cmd: !!p.cmd };
   } catch (e) { /* 読めなければ最初から */ }
 
   if (chatHistory.length === 0) {
-    addMessage("client", FIRST_MESSAGE);   // 最初の1通（時刻は開いたときの時刻）
+    addFirstMessages();   // 最初のメッセージ（時刻は開いたときの時刻）
   }
   updatePhase();
   renderChat();
+}
+
+function addFirstMessages() {
+  FIRST_MESSAGES.forEach((text) => addMessage("client", text));
 }
 
 function saveChat() {
@@ -75,8 +88,8 @@ function saveChat() {
 function resetChat() {
   if (confirm("会話履歴を初期状態に戻しますか？")) {
     chatHistory = [];
-    progress = { q1: false, q2: false, ex: false };
-    addMessage("client", FIRST_MESSAGE);
+    progress = { room: false, id: false, cmd: false };
+    addFirstMessages();
     updatePhase();
     renderChat();
   }
@@ -95,10 +108,9 @@ function addMessage(sender, text) {
 
 // 進み具合から Phase の表示を決める（開き直しても同じ表示になる）
 function updatePhase() {
-  let label = "Phase 1: ID捜索中";
-  if (progress.q1 && progress.q2 && progress.ex) label = "Phase 3: ログイン待機（120%）";
-  else if (progress.q1 && progress.q2) label = "Phase 3: ログイン待機（100%）";
-  else if (progress.q1) label = "Phase 2: パスワード捜索中";
+  let label = "Phase 1: 暗号解読中";
+  if (progress.id && progress.cmd) label = "Phase 3: ログイン待機";
+  else if (progress.room || progress.id || progress.cmd) label = "Phase 2: 金庫調査中";
   document.getElementById("mission-phase").textContent = label;
 }
 
@@ -112,6 +124,26 @@ function makeEl(tag, className, text) {
   return el;
 }
 
+// 文中の URL は、タップで開けるリンクにする（textContent / createElement だけで作るので安全）
+function makeBubble(text) {
+  const bubble = makeEl("div", "msg-bubble");
+  text.split(/(https?:\/\/[^\s]+)/g).forEach((part) => {
+    if (/^https?:\/\//.test(part)) {
+      const a = makeEl("a", "msg-link", part);
+      a.href = part;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.style.color = "inherit";
+      a.style.textDecoration = "underline";
+      a.style.wordBreak = "break-all";
+      bubble.appendChild(a);
+    } else if (part) {
+      bubble.appendChild(document.createTextNode(part));
+    }
+  });
+  return bubble;
+}
+
 function makeMessageEl(msg) {
   // 見た目は css/style.css の .msg--user / .msg--client で決まる
   const wrapper = makeEl("div", `msg msg--${msg.sender}`);
@@ -119,7 +151,7 @@ function makeMessageEl(msg) {
     wrapper.append(makeEl("span", "msg-name", msg.name));
   }
   wrapper.append(
-    makeEl("div", "msg-bubble", msg.text),
+    makeBubble(msg.text),
     makeEl("span", "msg-time", msg.time)
   );
   return wrapper;
@@ -143,7 +175,7 @@ function appendMessage(sender, text) {
 }
 
 // ==========================================
-// キーワード正誤判定ロジック（昼休み謎1・謎2・EX）
+// キーワード正誤判定ロジック
 // ==========================================
 // 全角→半角、英字→小文字、カタカナ→ひらがな、スペースを消す
 function normalizeText(text) {
@@ -176,73 +208,155 @@ function matches(t, answers) {
   });
 }
 
+// 送られた文に、言葉のどれかが入っているか（会話の返事用）
+function hasWord(t, words) {
+  return words.some((w) => t.includes(normalizeText(w)));
+}
+
 function makeReply(rawText) {
   const t = normalizeText(rawText);
-  const isQ2 = matches(t, ANSWER_PASSWORD);
-  const isEx = matches(t, ANSWER_EX);
+  const hitId = matches(t, ANSWER_ID);
+  const hitCmd = matches(t, ANSWER_COMMAND);
 
-  // 1. パスワード＋謎EX（120%）
-  if (isQ2 && isEx) {
-    progress.q2 = true;
-    progress.ex = true;
-    // IDがまだなら、IDは教えない
-    const idText = progress.q1 ? `ID「${SHOW_ID}」と、` : "IDと、";
-    let text = `【特殊キーワード検知：120%ルート確定】
-……驚いた。隠された裏の暗号（${SHOW_EX}）まで解き明かしたのか。
+  // 1. ID・コマンド（どちらを先に送ってもよい）
+  if (hitId || hitCmd) {
+    if (hitId) progress.id = true;
+    if (hitCmd) progress.cmd = true;
 
-14:00になったら ${GOAL_ROOM_NAME} へ向かってくれ。
-${GOAL_DEVICE_NAME} で、${idText}パスワードの後ろに「${SHOW_EX}」を続けて入力すれば、すべての真相が分かるはずだ。`;
-    if (!progress.q1) {
-      text += `
-
-……ただ、IDがまだ分かっていない。教室の手がかりも解いてくれ。`;
+    // 両方そろった
+    if (progress.id && progress.cmd) {
+      return `見事だ。IDとコマンドがそろった。
+これで、仲間のアカウントにログインできる。
+${GOAL_ROOM_NAME} へ向かい、${GOAL_DEVICE_NAME} でログインしてくれ。
+ID：${SHOW_ID}
+コマンド：${SHOW_COMMAND}
+を入力すれば、すべてが終わる。`;
     }
-    return text;
+    // IDだけ
+    if (progress.id) {
+      return `「${SHOW_ID}」……それが仲間のアカウント名か。よくやった。
+あとはコマンドだ。金庫の中の暗号文を、解いてみてくれ。`;
+    }
+    // コマンドだけ
+    return `「${SHOW_COMMAND}」……これが暗号の答え、コマンドか。見事だ。
+あとはIDだ。金庫の中に、仲間のアカウント名が書かれているはずだ。`;
   }
 
-  // 2. 謎2（パスワード）
-  if (isQ2) {
-    progress.q2 = true;
-    let text = `【パスワード取得：100%クリア条件達成】
-見事だ！ パスワード「${SHOW_PASSWORD}」を手に入れた。
-${progress.q1 ? "これでIDとパスワードがそろった。" : "あとはIDだ。教室の手がかりも解いてくれ。"}
-
-ただし、ログインできるのは 14:00 からだ。
-それまでは午後のプログラムに参加して待っていてくれ。
-
-14:00になったら ${GOAL_ROOM_NAME} へ向かい、${GOAL_DEVICE_NAME} でログインしてくれ。（※新たな謎解きはない。安心して向かってくれ）`;
-    if (progress.ex) {
-      text += `
-
-……待て。君は裏の暗号（${SHOW_EX}）も解いていたな。ゴールでは、パスワードの後ろに続けて入力してみてくれ。`;
-    }
-    return text;
-  }
-
-  // 3. 謎EXだけ
-  if (isEx) {
-    progress.ex = true;
-    if (progress.q2) {
-      return `【隠しキーワード検知：${SHOW_EX}】
-それは裏の暗号の答えだな！
-ゴールで、パスワード「${SHOW_PASSWORD}」の後ろに続けて「${SHOW_EX}」と入力すると、120%クリア（真相エンド）になるはずだ。`;
-    }
-    // パスワードがまだなら、パスワードは教えない
-    return `【隠しキーワード検知：${SHOW_EX}】
-それは裏の暗号の答えだな！ よく見つけた。
-この言葉を覚えておいてくれ。パスワードが分かったら、その後ろに続けて使うことになる。`;
-  }
-
-  // 4. 謎1（ID）
-  if (matches(t, ANSWER_ID)) {
-    progress.q1 = true;
+  // 2. 最初の暗号（図書室）
+  if (matches(t, ANSWER_ROOM)) {
+    progress.room = true;
     return `おお、それが暗号の答えか。
 では、これから図書室に向かってほしい。
-金庫が空いたら、金庫の中身も教えてほしい。`;
+
+確か、図書室の前に金庫があったはずだ。
+私たちが共有している暗証番号は、これだ：${SAFE_CODE}
+開けて、中を確認してくれ。
+
+中には、仲間のIDと、暗号文が入っているはずだ。
+暗号の答えが、コマンドになる。
+解けないときは、金庫の周りも確認してくれ。`;
   }
 
-  // 5. 不正解時の応答（解き方は出さない）
-  return `【エラー】「${rawText}」は、IDでもパスワードでもないようだ。`;
+  const done = progress.id && progress.cmd;
+
+  // 3. ゴールの場所・ログイン
+  if (hasWord(t, ["PC室", "ログイン", "ゴール", "どこにいけば", "どこへいけば", "どこに行け"])) {
+    if (done) {
+      return `${GOAL_ROOM_NAME} の ${GOAL_DEVICE_NAME} だ。
+ID：${SHOW_ID}
+コマンド：${SHOW_COMMAND}
+を入力してくれ。`;
+    }
+    return `その話は、あとだ。まず、IDとコマンドを見つけてくれ。`;
+  }
+
+  // 4. 金庫が開かない
+  if (hasWord(t, ["開かない", "あかない", "開けられない", "暗証番号", "番号"])) {
+    return `暗証番号は ${SAFE_CODE} だ。ダイヤルを、もう一度ゆっくり回してみてくれ。`;
+  }
+
+  // 5. 金庫が開いた
+  if (hasWord(t, ["開いた", "あいた", "開きました", "あきました", "開けた", "開けました"])) {
+    return `そうか、開いたか。中には何があった？
+IDと暗号文があれば、IDは私に教えてほしい。暗号は、解けたら答えを送ってくれ。`;
+  }
+
+  // 6. わからない・ヒント（進み具合で返事が変わる）
+  if (hasWord(t, ["助けて", "たすけて", "わからない", "わかんない", "分からない", "ヒント", "むずかしい", "難しい", "解けない", "とけない", "暗号"])) {
+    if (done) {
+      return `もう、IDもコマンドもそろっているぞ。
+${GOAL_ROOM_NAME} の ${GOAL_DEVICE_NAME} で入力してくれ。`;
+    }
+    if (progress.id) {
+      return `あとはコマンドだ。暗号が解けないなら、金庫の周りにヒントがないか確認してくれ。`;
+    }
+    if (progress.cmd) {
+      return `あとはIDだ。金庫の中に、仲間のアカウント名が書かれているはずだ。`;
+    }
+    if (progress.room) {
+      return `暗号が解けないのか。焦らなくていい。
+金庫の周りに、ヒントがないか確認してくれ。`;
+    }
+    return `焦らなくていい。体験授業の教室の展示物を、もう一度よく見てくれ。
+答えは、ある場所の名前だ。`;
+  }
+
+  // 7. サイト・URL
+  if (hasWord(t, ["サイト", "URL", "見つからない", "どこ"])) {
+    return `仲間が残した URL は、さっき君に送ったものだ。
+そのサイトの中に、答えがあるはずだ。
+
+解けないときは、体験授業の教室の展示物を観察してくれ。問題を解くヒントになるかもしれない。`;
+  }
+
+  // 8. 仲間のこと
+  if (hasWord(t, ["仲間", "なかま", "どうなった", "無事", "ぶじ", "消息", "しょうそく"])) {
+    return `わからない。最後の連絡から、もう何日も音沙汰がないんだ。
+だから、君に頼むしかなかった。`;
+  }
+
+  // 9. 相手は誰か
+  if (hasWord(t, ["誰", "だれ", "あなたは", "何者", "なにもの", "名前", "なまえ"])) {
+    return `私は、消えた仲間の知り合いだ。くわしいことは、まだ話せない。
+今は、仲間が残した手がかりを探してほしい。`;
+  }
+
+  // 10. なぜ私か
+  if (hasWord(t, ["なんで", "どうして", "なぜ", "私が", "わたしが", "僕が", "ぼくが", "俺が", "おれが"])) {
+    return `私が直接動くと、疑われる。外の人間にしか頼めないんだ。
+君なら、きっと見つけられると思っている。`;
+  }
+
+  // 11. 疑い・不安
+  if (hasWord(t, ["怪しい", "あやしい", "嘘", "うそ", "怖い", "こわい", "やめたい", "やめる", "帰る"])) {
+    return `……疑うのも無理はない。だが、今は君にしか頼めないんだ。
+無理は言わない。ただ、もう少しだけ力を貸してほしい。`;
+  }
+
+  // 12. お礼
+  if (hasWord(t, ["ありがとう", "ありがと", "感謝", "かんしゃ", "サンキュ"])) {
+    return `こちらこそ、助かる。あと少しだ、頼んだぞ。`;
+  }
+
+  // 13. あいさつ
+  if (hasWord(t, ["こんにちは", "こんばんは", "おはよう", "はじめまして", "初めまして", "やあ", "もしもし", "hello"])) {
+    return `……ああ、来てくれたか。急に頼んですまない。
+答えがわかったら、私に送ってほしい。`;
+  }
+
+  // 14. 「わかりました」などの返事
+  if (t === "ok" || hasWord(t, ["わかりました", "分かりました", "わかった", "分かった", "了解", "りょうかい", "りょーかい", "承知", "おっけ", "おけ", "はーい", "はい"])) {
+    if (done) {
+      return `頼んだ。`;
+    }
+    if (progress.room) {
+      return `ああ、頼んだぞ。金庫の中身がわかったら、教えてくれ。`;
+    }
+    return `ああ、頼んだ。何かわかったら、私に送ってくれ。`;
+  }
+
+  // 15. どれでもないとき（解き方は出さない）
+  return `……すまない、よくわからなかった。もう一度、送ってくれ。`;
 }
 
 function handleChatSubmit(e) {
